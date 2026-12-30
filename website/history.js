@@ -1,4 +1,5 @@
 const storageKey = 'farescout-observed-quotes-v1';
+const estimateStorageKey = 'farescout-saved-estimates-v1';
 const cards = document.querySelector('#history-cards');
 const emptyState = document.querySelector('#history-empty');
 
@@ -11,15 +12,30 @@ function readHistory() {
   }
 }
 
-function renderHistory() {
-  const history = readHistory();
-  const quoteCount = history.reduce((total, item) => total + (Array.isArray(item.quotes) ? item.quotes.length : 0), 0);
-  document.querySelector('#history-trip-count').textContent = history.length;
-  document.querySelector('#history-quote-count').textContent = quoteCount;
-  cards.replaceChildren();
-  emptyState.hidden = history.length > 0;
+function readEstimates() {
+  try {
+    const rows = JSON.parse(localStorage.getItem(estimateStorageKey) || '[]');
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
 
-  history.slice().reverse().forEach((item, reverseIndex) => {
+function renderHistory() {
+  const observations = readHistory();
+  const estimates = readEstimates();
+  const observationCount = observations.reduce((total, item) => total + (Array.isArray(item.quotes) ? item.quotes.length : 0), 0);
+  document.querySelector('#history-trip-count').textContent = estimates.length;
+  document.querySelector('#history-quote-count').textContent = observationCount;
+  cards.replaceChildren();
+  emptyState.hidden = estimates.length + observations.length > 0;
+
+  const records = [
+    ...estimates.map((item) => ({ ...item, recordType: 'estimate', displayFares: item.estimates || [] })),
+    ...observations.map((item) => ({ ...item, recordType: 'observation', displayFares: item.quotes || [] }))
+  ].sort((left, right) => new Date(right.savedAt || 0) - new Date(left.savedAt || 0));
+
+  records.forEach((item, reverseIndex) => {
     const card = document.createElement('article');
     card.className = 'history-card';
     const header = document.createElement('div');
@@ -29,20 +45,21 @@ function renderHistory() {
     route.textContent = `${item.pickup || 'Pickup'} → ${item.drop || 'Drop'} · ${item.city || 'City not recorded'}`;
     const meta = document.createElement('span');
     const date = item.savedAt ? new Date(item.savedAt).toLocaleString() : 'Date unavailable';
-    meta.textContent = `${item.category || 'Vehicle not recorded'} · ${item.distanceKm ?? '—'} km · ${date}`;
+    const kind = item.recordType === 'estimate' ? 'FareScout estimate' : 'Imported app observation';
+    meta.textContent = `${kind} · ${item.category || 'Vehicle not recorded'} · ${Number(item.distanceKm || 0).toFixed(1)} km · ${date}`;
     routeBlock.append(route, meta);
     const index = document.createElement('span');
     index.className = 'history-card-index';
-    index.textContent = `TRIP ${String(history.length - reverseIndex).padStart(2, '0')}`;
+    index.textContent = `RECORD ${String(records.length - reverseIndex).padStart(2, '0')}`;
     header.append(routeBlock, index);
     const fareGrid = document.createElement('div');
     fareGrid.className = 'history-fare-grid';
-    const sortedQuotes = (item.quotes || []).slice().sort((a, b) => Number(a.fare) - Number(b.fare));
-    sortedQuotes.forEach((quote, position) => {
+    const sortedFares = item.displayFares.slice().filter((fare) => Number.isFinite(Number(fare.fare))).sort((a, b) => Number(a.fare) - Number(b.fare));
+    sortedFares.forEach((quote, position) => {
       const fare = document.createElement('div');
       fare.className = `history-fare${position === 0 ? ' lowest' : ''}`;
       const name = document.createElement('small');
-      name.textContent = `${position === 0 ? 'LOWEST · ' : ''}${quote.provider}`;
+      name.textContent = `${position === 0 ? 'LOWEST · ' : ''}${quote.provider}${item.recordType === 'estimate' ? ' · EST.' : ''}`;
       const value = document.createElement('b');
       value.textContent = `₹${Number(quote.fare).toFixed(0)}`;
       fare.append(name, value);
@@ -54,11 +71,14 @@ function renderHistory() {
 }
 
 document.querySelector('#export-quotes').addEventListener('click', () => {
-  const history = readHistory();
-  if (!history.length) return;
-  const columns = ['saved_at', 'pickup', 'drop', 'city', 'vehicle_type', 'distance_km', 'provider', 'fare_inr', 'reference_fare_inr'];
+  const observations = readHistory();
+  const estimates = readEstimates();
+  if (!observations.length && !estimates.length) return;
+  const columns = ['record_type', 'saved_at', 'pickup', 'drop', 'city', 'vehicle_type', 'distance_km', 'provider', 'fare_inr', 'estimate_low_inr', 'estimate_high_inr', 'status', 'reference_fare_inr'];
   const escapeCell = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-  const rows = history.flatMap((item) => (item.quotes || []).map((quote) => [item.savedAt, item.pickup, item.drop, item.city, item.category, item.distanceKm, quote.provider, quote.fare, quote.referenceFare]));
+  const estimateRows = estimates.flatMap((item) => (item.estimates || []).map((estimate) => ['farescout estimate', item.savedAt, item.pickup, item.drop, item.city, item.category, item.distanceKm, estimate.provider, estimate.fare, estimate.low, estimate.high, estimate.status, '']));
+  const observationRows = observations.flatMap((item) => (item.quotes || []).map((quote) => ['app observation', item.savedAt, item.pickup, item.drop, item.city, item.category, item.distanceKm, quote.provider, quote.fare, '', '', '', quote.referenceFare]));
+  const rows = [...estimateRows, ...observationRows];
   const csv = [columns, ...rows].map((row) => row.map(escapeCell).join(',')).join('\r\n');
   const blobUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
@@ -136,6 +156,8 @@ document.querySelector('#import-quotes').addEventListener('change', async (event
     const rows = parseCsv(await file.text());
     const incoming = new Map();
     rows.forEach((row, index) => {
+      const recordType = firstValue(row, ['record_type', 'record type']).toLowerCase();
+      if (recordType.includes('estimate')) return;
       const provider = normalizeProvider(firstValue(row, ['provider', 'service', 'platform']));
       const fare = Number(firstValue(row, ['fare_inr', 'quoted_fare_inr', 'fare', 'price_inr']));
       const distanceKm = Number(firstValue(row, ['distance_km', 'shown_distance_km', 'distance']));
@@ -162,7 +184,7 @@ document.querySelector('#import-quotes').addEventListener('change', async (event
       if (newQuotes.length) { existing.push({ ...trip, quotes: newQuotes }); added += newQuotes.length; }
     });
     localStorage.setItem(storageKey, JSON.stringify(existing));
-    status.textContent = `${added} quote${added === 1 ? '' : 's'} imported. They can now help calibrate estimates for these cities and vehicle types.`;
+      status.textContent = `${added} app observation${added === 1 ? '' : 's'} imported. Matching observations can help calibrate estimates by city and vehicle.`;
     renderHistory();
   } catch {
     status.textContent = 'The CSV could not be read. Check its format and try again.';

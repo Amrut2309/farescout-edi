@@ -13,19 +13,19 @@
 <body>
   <header class="topbar">
     <a class="brand" href="index.html" aria-label="FareScout home"><span class="brand-mark">↗</span> fare<span>scout</span></a>
-    <nav class="main-nav"><a href="index.html">Home</a><a href="compare.html">Compare fares</a><a href="history.html">Saved quotes</a><a class="active" href="how-it-works.html">How it works</a></nav>
+    <nav class="main-nav"><a href="index.html">Home</a><a href="compare.html">Compare fares</a><a href="history.html">Saved estimates</a><a class="active" href="how-it-works.html">How it works</a></nav>
   </header>
   <main class="tool-page workflow-page">
     <div class="page-heading"><div><span class="section-kicker">FARESCOUT / GUIDE</span><h1>How comparison works.</h1><p>Use the same trip details in each app so the fare check is useful.</p></div><a class="compare-btn" href="compare.html">Compare a route <span>↗</span></a></div>
     <section class="workflow-list">
-      <article class="workflow-row"><div class="workflow-number">01</div><div><span class="section-kicker">START WITH THE ROUTE</span><h2>Enter pickup and drop-off.</h2><p>Choose the same start and destination in each service. Add the trip distance you want to compare.</p></div><span class="workflow-mark">⌖</span></article>
+      <article class="workflow-row"><div class="workflow-number">01</div><div><span class="section-kicker">START WITH THE ROUTE</span><h2>Enter pickup and drop-off.</h2><p>Choose the start and destination. FareScout finds the road distance automatically.</p></div><span class="workflow-mark">⌖</span></article>
       <article class="workflow-row"><div class="workflow-number">02</div><div><span class="section-kicker">CHOOSE A VEHICLE</span><h2>Select bike, auto, or cab.</h2><p>Check the same vehicle category in each app. Different ride types can have very different fares.</p></div><span class="workflow-mark">▤</span></article>
-      <article class="workflow-row"><div class="workflow-number">03</div><div><span class="section-kicker">COMPARE CURRENT QUOTES</span><h2>Enter each app’s displayed price.</h2><p>Open Ola, Uber, and Rapido, check the selected route and vehicle, then enter the current fares to rank them.</p></div><span class="workflow-mark">₹</span></article>
-      <article class="workflow-row"><div class="workflow-number">04</div><div><span class="section-kicker">KEEP YOUR OBSERVATIONS</span><h2>Save and export comparisons.</h2><p>Saved quotes stay in this browser. The Saved quotes page lets you review and export your records as CSV.</p></div><span class="workflow-mark">↓</span></article>
+      <article class="workflow-row"><div class="workflow-number">03</div><div><span class="section-kicker">COMPARE ESTIMATES</span><h2>See all three prices together.</h2><p>FareScout applies the selected vehicle model and shows estimates for Ola, Uber, and Rapido.</p></div><span class="workflow-mark">₹</span></article>
+      <article class="workflow-row"><div class="workflow-number">04</div><div><span class="section-kicker">KEEP A RECORD</span><h2>Save and export estimates.</h2><p>Saved estimates stay in this browser. You can also import observed fares from a CSV to calibrate the app models.</p></div><span class="workflow-mark">↓</span></article>
     </section>
-    <aside class="workflow-note"><span>NOTE</span><p>FareScout does not fetch fares from the apps. Every Indian city can be estimated: verified local tariffs are used when configured, and other cities start from a low-confidence India-wide benchmark. Quotes saved or imported by your group train city, vehicle, and service specific estimates. Actual app prices can still change with demand, route, time, fees, and offers.</p></aside>
+    <aside class="workflow-note"><span>NOTE</span><p>FareScout does not fetch live prices from the apps. It calculates estimates from public local tariffs where configured and a low-confidence India-wide benchmark elsewhere. Service-specific differences appear only when your group has imported enough matching observations. Actual app prices can change with demand, route, time, fees, and offers. Route lookup sends locations to Photon and OSRM; their public demo services may be unavailable at times.</p></aside>
     <section class="model-docs"><span class="section-kicker">MODEL NOTES</span><h2>How each service is estimated</h2><div><a href="downloads/ola_pricing_model.docx" download>Ola pricing note · Word ↗</a><a href="downloads/uber_pricing_model.docx" download>Uber pricing note · Word ↗</a><a href="downloads/rapido_pricing_model.docx" download>Rapido pricing note · Word ↗</a></div></section>
   </main>
-  <footer><a class="brand" href="index.html"><span class="brand-mark">↗</span> fare<span>scout</span></a><span>Compare the quotes you see in your ride apps.</span><span class="footer-note">EDI PROJECT</span></footer>
+  <footer><a class="brand" href="index.html"><span class="brand-mark">↗</span> fare<span>scout</span></a><span>Modelled estimates, not live app quotes.</span><span class="footer-note">EDI PROJECT</span></footer>
 </body>
 </html>

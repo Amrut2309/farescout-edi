@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <title>Saved quotes — FareScout</title>
+  <title>Saved estimates — FareScout</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -13,14 +13,14 @@
 <body>
   <header class="topbar">
     <a class="brand" href="index.html" aria-label="FareScout home"><span class="brand-mark">↗</span> fare<span>scout</span></a>
-    <nav class="main-nav"><a href="index.html">Home</a><a href="compare.html">Compare fares</a><a class="active" href="history.html">Saved quotes</a><a href="how-it-works.html">How it works</a></nav>
+    <nav class="main-nav"><a href="index.html">Home</a><a href="compare.html">Compare fares</a><a class="active" href="history.html">Saved estimates</a><a href="how-it-works.html">How it works</a></nav>
   </header>
   <main class="tool-page history-page">
-    <div class="page-heading"><div><span class="section-kicker">FARESCOUT / LOCAL RECORDS</span><h1>Saved comparisons.</h1><p>Review quotes you saved in this browser or export them for your project.</p></div><a class="compare-btn" href="compare.html">New comparison <span>↗</span></a></div>
-    <p class="history-summary"><b id="history-trip-count">0</b> comparisons · <b id="history-quote-count">0</b> app quotes saved in this browser.</p>
-    <section class="history-board"><div class="history-board-head"><div><span class="section-kicker">YOUR DATA</span><h2>Quote history</h2></div><div class="history-tools"><label class="import-quotes" for="import-quotes">Import CSV ↑</label><input id="import-quotes" type="file" accept=".csv,text/csv"><a class="export-quotes" href="data/fare_observation_template.csv" download>Get CSV template ↓</a><button class="export-quotes" id="export-quotes" type="button">Export CSV ↓</button></div></div><p class="import-status" id="import-status" aria-live="polite"></p><div id="history-empty" class="history-empty" hidden><b>No comparisons saved yet.</b><span>Save a fare comparison from the Compare fares page or import your team’s CSV observations.</span><a href="compare.html">Start a comparison ↗</a></div><div class="history-cards" id="history-cards"></div></section>
+    <div class="page-heading"><div><span class="section-kicker">FARESCOUT / LOCAL RECORDS</span><h1>Saved estimates.</h1><p>Review calculated fares saved in this browser or export them for your project.</p></div><a class="compare-btn" href="compare.html">New comparison <span>↗</span></a></div>
+    <p class="history-summary"><b id="history-trip-count">0</b> saved estimates · <b id="history-quote-count">0</b> imported app observations in this browser.</p>
+    <section class="history-board"><div class="history-board-head"><div><span class="section-kicker">YOUR DATA</span><h2>Estimate history</h2></div><div class="history-tools"><label class="import-quotes" for="import-quotes">Import observations CSV ↑</label><input id="import-quotes" type="file" accept=".csv,text/csv"><a class="export-quotes" href="data/fare_observation_template.csv" download>Get CSV template ↓</a><button class="export-quotes" id="export-quotes" type="button">Export records ↓</button></div></div><p class="import-status" id="import-status" aria-live="polite"></p><div id="history-empty" class="history-empty" hidden><b>No estimates or observations saved yet.</b><span>Save a FareScout estimate or import your team’s observed app fares to calibrate the models.</span><a href="compare.html">Compare a route ↗</a></div><div class="history-cards" id="history-cards"></div></section>
   </main>
-  <footer><a class="brand" href="index.html"><span class="brand-mark">↗</span> fare<span>scout</span></a><span>Quote history is stored in this browser.</span><span class="footer-note">EDI PROJECT</span></footer>
+  <footer><a class="brand" href="index.html"><span class="brand-mark">↗</span> fare<span>scout</span></a><span>Estimates are stored in this browser.</span><span class="footer-note">EDI PROJECT</span></footer>
   <script src="history.js"></script>
 </body>
 </html>

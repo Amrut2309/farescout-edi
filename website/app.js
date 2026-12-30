@@ -2,10 +2,11 @@ const form = document.querySelector('#ride-form');
 const results = document.querySelector('#results');
 const pickupInput = document.querySelector('#pickup');
 const dropInput = document.querySelector('#drop');
-const distanceInput = document.querySelector('#distance');
 const rideTypeInput = document.querySelector('#ride-type');
-const cityInput = document.querySelector('#pricing-city');
 const quoteHistoryKey = 'farescout-observed-quotes-v1';
+const savedEstimateKey = 'farescout-saved-estimates-v1';
+const routeStatus = document.querySelector('#route-status');
+const submitButton = form.querySelector('button[type="submit"]');
 const places = [
   'Vishwakarma University, Kondhwa Budruk, Pune',
   'VIT Pune, Bibwewadi, Pune',
@@ -23,6 +24,105 @@ const places = [
   'Bengaluru City Railway Station, Bengaluru',
   'Kempegowda International Airport, Bengaluru'
 ];
+const geocodeCache = new Map();
+const routeCache = new Map();
+let lastGeocodeRequestAt = 0;
+let lastRouteRequestAt = 0;
+let currentEstimate = null;
+
+const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+async function fetchJson(url, serviceName) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error(`${serviceName} returned ${response.status}.`);
+    return await response.json();
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error(`${serviceName} took too long. Try again in a moment.`);
+    if (error instanceof TypeError) throw new Error(`Could not reach ${serviceName}. Check your internet connection and try again.`);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function labelForFeature(feature, fallback) {
+  const properties = feature.properties || {};
+  const parts = [properties.name, properties.street, properties.city || properties.town || properties.municipality, properties.state, properties.country]
+    .filter(Boolean)
+    .filter((part, index, all) => all.findIndex((candidate) => candidate.toLocaleLowerCase() === part.toLocaleLowerCase()) === index);
+  return parts.join(', ') || fallback;
+}
+
+function cityForFeature(feature, fallback) {
+  const properties = feature.properties || {};
+  return properties.city || properties.town || properties.municipality || properties.village || properties.county || properties.state_district || properties.name || fallback;
+}
+
+async function geocodeLocation(value) {
+  const query = value.trim();
+  const cacheKey = query.toLocaleLowerCase();
+  if (geocodeCache.has(cacheKey)) return geocodeCache.get(cacheKey);
+
+  const coordinates = query.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  const url = new URL(coordinates ? 'https://photon.komoot.io/reverse' : 'https://photon.komoot.io/api/');
+  if (coordinates) {
+    url.searchParams.set('lat', coordinates[1]);
+    url.searchParams.set('lon', coordinates[2]);
+  } else {
+    url.searchParams.set('q', query);
+    url.searchParams.set('countrycode', 'IN');
+    url.searchParams.set('limit', '1');
+    url.searchParams.set('lang', 'en');
+  }
+
+  const wait = Math.max(0, 1000 - (Date.now() - lastGeocodeRequestAt));
+  if (wait) await delay(wait);
+  lastGeocodeRequestAt = Date.now();
+  const response = await fetchJson(url, 'Location search');
+  const feature = response.features?.[0];
+  if (!feature?.geometry?.coordinates) {
+    throw new Error(`Could not find “${query}”. Add a nearby area or city and try again.`);
+  }
+  const [longitude, latitude] = feature.geometry.coordinates;
+  const resolved = {
+    longitude: Number(longitude),
+    latitude: Number(latitude),
+    city: cityForFeature(feature, query),
+    label: labelForFeature(feature, query)
+  };
+  if (!Number.isFinite(resolved.longitude) || !Number.isFinite(resolved.latitude)) {
+    throw new Error(`Could not locate “${query}”. Try a more specific address.`);
+  }
+  geocodeCache.set(cacheKey, resolved);
+  return resolved;
+}
+
+async function getRoadDistance(pickup, drop) {
+  const key = `${pickup.longitude},${pickup.latitude};${drop.longitude},${drop.latitude}`;
+  if (routeCache.has(key)) return routeCache.get(key);
+  const wait = Math.max(0, 1000 - (Date.now() - lastRouteRequestAt));
+  if (wait) await delay(wait);
+  lastRouteRequestAt = Date.now();
+  const routeUrl = new URL(`https://router.project-osrm.org/route/v1/driving/${key}`);
+  routeUrl.searchParams.set('overview', 'false');
+  routeUrl.searchParams.set('steps', 'false');
+  routeUrl.searchParams.set('alternatives', 'false');
+  const response = await fetchJson(routeUrl, 'Road routing');
+  const meters = response.routes?.[0]?.distance;
+  if (response.code !== 'Ok' || !Number.isFinite(meters) || meters <= 0) {
+    throw new Error('A road route could not be found for these locations. Try nearby addresses.');
+  }
+  const distanceKm = meters / 1000;
+  if (distanceKm > 200) throw new Error('This estimator supports trips up to 200 km. Choose locations within the same city or nearby area.');
+  routeCache.set(key, distanceKm);
+  return distanceKm;
+}
 
 function setupPlaceSuggestions(input, list) {
   let activeIndex = -1;
@@ -84,28 +184,57 @@ setupPlaceSuggestions(dropInput, document.querySelector('#drop-suggestions'));
 
 const vehicleLabels = { bike: 'Bike / Moto', auto: 'Auto rickshaw', cab: 'Cab' };
 
-form.addEventListener('submit', (event) => {
+form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!form.reportValidity()) return;
 
   const pickup = pickupInput.value.trim();
   const drop = dropInput.value.trim();
-  const km = Number(distanceInput.value);
   const rideType = rideTypeInput.value;
-  const city = cityInput.value.trim();
-  if (!pickup || !drop || !city || !Number.isFinite(km) || km < 1 || km > 200) return;
+  currentEstimate = null;
+  results.hidden = true;
+  routeStatus.textContent = 'Finding both places and calculating the road distance…';
+  submitButton.disabled = true;
+  submitButton.textContent = 'Finding route…';
+  try {
+    const pickupPlace = await geocodeLocation(pickup);
+    const dropPlace = await geocodeLocation(drop);
+    const distanceKm = await getRoadDistance(pickupPlace, dropPlace);
+    const city = pickupPlace.city || dropPlace.city || 'India';
+    const category = vehicleLabels[rideType];
+    const modelEstimates = window.FareModel.estimate({ city, category, distanceKm, history: readQuoteHistory() });
+    currentEstimate = {
+      pickup,
+      drop,
+      city,
+      category,
+      distanceKm,
+      estimates: modelEstimates
+    };
 
-  document.querySelector('#route-summary').textContent = `${pickup} → ${drop} · ${city} · ${vehicleLabels[rideType]} · ${km} km`;
-  document.querySelector('#quote-category').textContent = vehicleLabels[rideType];
-  const modelEstimates = window.FareModel.estimate({ city, category: vehicleLabels[rideType], distanceKm: km, history: readQuoteHistory() });
-  renderModelEstimates(modelEstimates);
-  document.querySelector('#model-note').textContent = 'Any Indian city can be estimated. A national proxy is a low-confidence starting point where no local tariff is configured; saved quotes gradually replace it with a local model. Estimates do not include live demand, route time, tolls, fees, or offers.';
-  ['ola', 'uber', 'rapido'].forEach((provider) => { document.querySelector(`#quote-${provider}`).value = ''; });
-  document.querySelector('#quote-result').textContent = '';
-
-  results.hidden = false;
-  results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelector('#route-summary').textContent = `${pickup} → ${drop} · ${distanceKm.toFixed(1)} km road distance · ${city} · ${category}`;
+    renderModelEstimates(modelEstimates);
+    const fares = modelEstimates.map((estimate) => estimate.fare).filter(Number.isFinite);
+    const sameFare = fares.length > 1 && new Set(fares).size === 1;
+    document.querySelector('#model-note').textContent = sameFare
+      ? `Uses the ${city} baseline for this vehicle. Service prices can match until FareScout has imported observations for each app in this city and vehicle category. Road distance uses a car route; actual bike and auto routes may differ.`
+      : `Uses the ${city} baseline and any imported observations for this vehicle. Road distance uses a car route; actual bike and auto routes may differ. Live demand, traffic, tolls, fees, and offers are not included.`;
+    document.querySelector('#save-status').textContent = '';
+    document.querySelector('#save-estimate').disabled = false;
+    routeStatus.textContent = `Route found: ${distanceKm.toFixed(1)} km by road. Estimates are shown below.`;
+    results.hidden = false;
+    results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    routeStatus.textContent = error.message || 'Could not calculate this route. Please try again.';
+  } finally {
+    submitButton.disabled = false;
+    submitButton.innerHTML = 'Calculate estimated fares <span>↗</span>';
+  }
 });
+
+function formatRupees(amount) {
+  return `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount)}`;
+}
 
 function renderModelEstimates(estimates) {
   const container = document.querySelector('#model-estimates');
@@ -122,7 +251,7 @@ function renderModelEstimates(estimates) {
     service.append(name, status);
     const estimateValue = document.createElement('div');
     estimateValue.className = 'model-value';
-    estimateValue.textContent = estimate.fare === null ? 'Need more quotes' : `₹${estimate.fare}`;
+    estimateValue.textContent = estimate.fare === null ? 'No estimate' : formatRupees(estimate.fare);
     const range = document.createElement('small');
     range.className = 'model-range';
     range.textContent = estimate.low === null ? estimate.source : `Typical fit band ₹${estimate.low}–₹${estimate.high}`;
@@ -134,41 +263,24 @@ function renderModelEstimates(estimates) {
   });
 }
 
+document.querySelector('#save-estimate').addEventListener('click', () => {
+  if (!currentEstimate) return;
+  const button = document.querySelector('#save-estimate');
+  const records = readSavedEstimates();
+  records.push({ ...currentEstimate, savedAt: new Date().toISOString() });
+  try {
+    localStorage.setItem(savedEstimateKey, JSON.stringify(records));
+    document.querySelector('#save-status').textContent = 'Saved in this browser. Open Saved estimates to review it.';
+    button.disabled = true;
+  } catch {
+    document.querySelector('#save-status').textContent = 'Could not save in this browser. Check available site storage.';
+  }
+});
+
 document.querySelector('#edit-route').addEventListener('click', () => {
   document.querySelector('#compare').scrollIntoView({ behavior: 'smooth', block: 'center' });
   pickupInput.focus({ preventScroll: true });
 });
-
-document.querySelector('#quote-compare').addEventListener('click', () => {
-  const quotes = [
-    { name: 'Ola', value: Number(document.querySelector('#quote-ola').value) },
-    { name: 'Uber', value: Number(document.querySelector('#quote-uber').value) },
-    { name: 'Rapido', value: Number(document.querySelector('#quote-rapido').value) }
-  ].filter((quote) => Number.isFinite(quote.value) && quote.value > 0);
-  const output = document.querySelector('#quote-result');
-  if (!quotes.length) {
-    output.textContent = 'Enter at least one fare above to compare.';
-    output.classList.add('quote-error');
-    return;
-  }
-  quotes.sort((a, b) => a.value - b.value);
-  const winner = quotes[0];
-  const highest = quotes.at(-1).value;
-  const saving = highest - winner.value;
-  const savingPercent = highest > 0 ? Math.round((saving / highest) * 100) : 0;
-  const rank = quotes.map((quote, index) => `${index + 1}. ${quote.name} ₹${quote.value.toFixed(0)}`).join('  ·  ');
-  const spread = quotes.length > 1 ? ` You save ₹${saving.toFixed(0)} (${savingPercent}%) compared with the highest quote.` : ' Add another service quote for a price comparison.';
-  output.textContent = `${vehicleLabels[rideTypeInput.value]}: lowest is ${winner.name} at ₹${winner.value.toFixed(0)}.${spread} Ranking: ${rank}`;
-  output.classList.remove('quote-error');
-});
-
-function getEnteredQuotes() {
-  return [
-    { provider: 'Ola', fare: Number(document.querySelector('#quote-ola').value) },
-    { provider: 'Uber', fare: Number(document.querySelector('#quote-uber').value) },
-    { provider: 'Rapido', fare: Number(document.querySelector('#quote-rapido').value) }
-  ].filter((quote) => Number.isFinite(quote.fare) && quote.fare > 0);
-}
 
 function readQuoteHistory() {
   try {
@@ -179,34 +291,14 @@ function readQuoteHistory() {
   }
 }
 
-document.querySelector('#save-comparison').addEventListener('click', () => {
-  const quotes = getEnteredQuotes();
-  const output = document.querySelector('#quote-result');
-  if (!quotes.length) {
-    output.textContent = 'Enter at least one app fare before saving.';
-    output.classList.add('quote-error');
-    return;
-  }
-  const history = readQuoteHistory();
-  const referenceFare = window.FareModel.baselineFare(cityInput.value.trim(), vehicleLabels[rideTypeInput.value], Number(distanceInput.value));
-  history.push({
-    pickup: pickupInput.value.trim(),
-    drop: dropInput.value.trim(),
-    city: cityInput.value.trim(),
-    category: vehicleLabels[rideTypeInput.value],
-    distanceKm: Number(distanceInput.value),
-    savedAt: new Date().toISOString(),
-    quotes: quotes.map((quote) => ({ ...quote, referenceFare }))
-  });
+function readSavedEstimates() {
   try {
-    localStorage.setItem(quoteHistoryKey, JSON.stringify(history));
-    output.textContent = 'Comparison saved in this browser. Open Saved quotes to review it.';
-    output.classList.remove('quote-error');
+    const parsed = JSON.parse(localStorage.getItem(savedEstimateKey) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    output.textContent = 'Could not save in this browser. Check available site storage.';
-    output.classList.add('quote-error');
+    return [];
   }
-});
+}
 
 document.querySelector('#use-location').addEventListener('click', () => {
   const button = document.querySelector('#use-location');
