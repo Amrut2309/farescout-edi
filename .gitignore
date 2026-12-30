@@ -17,3 +17,11 @@ Thumbs.db
 # Locally exported quote records may contain route or trip details
 *quote-history*.csv
 *.local.csv
+
+# Project material kept locally but not needed to run FareScout
+/assets/
+/presentations/
+/project-documents/
+/project-management/
+/research/templates/
+/research/research_protocol.md
