@@ -154,6 +154,7 @@ body{font-size:16px}
 .home-bottom .outline-link:hover{background:#6A89A7;border-color:#6A89A7}.home-bottom .outline-link span{font-size:16px;color:#BDDFCF}
 @media(max-width:760px){.home-bottom{grid-template-columns:1fr;gap:16px;padding:18px 0}.home-bottom h2{font-size:21px}.home-bottom .outline-link{width:max-content;min-width:185px}}
 .ride-options{display:flex;align-items:flex-end;gap:16px}.ride-options .ride-type-field{flex:0 1 280px}.ride-options .compare-btn{margin-left:auto;white-space:normal}.route-attribution{margin:5px 0 0;color:#52697b;font-size:11px;line-height:1.5}.route-attribution a,.distance-help a{color:#384959;text-decoration:underline;text-underline-offset:2px}.results-foot>div{display:flex;align-items:center;gap:15px}#save-status{font-size:11px;color:#52697b}#save-estimate:disabled{opacity:.55;cursor:default}
+.model-service .app-link{display:inline-block;margin-top:6px;font-size:11px;font-weight:700}
 @media(max-width:760px){.ride-options{display:flex;align-items:stretch;flex-direction:column;gap:13px}.ride-options .ride-type-field{flex-basis:auto}.ride-options .compare-btn{width:100%;margin-left:0}.results-foot>div{align-items:flex-start;flex-direction:column;gap:8px}.route-attribution{font-size:10px}}
 .city-field input{height:37px;min-width:135px;width:100%;border:1px solid #6A89A7;background:#f7fbff;border-radius:3px;padding:0 10px;color:#384959;font:500 15px 'DM Sans',sans-serif}
 .ride-options{gap:14px}.ride-options .ride-type-field{flex:1}.ride-options .city-field{flex:1.25}.ride-options .compare-btn{white-space:nowrap}

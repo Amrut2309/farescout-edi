@@ -188,6 +188,11 @@ setupPlaceSuggestions(pickupInput, document.querySelector('#pickup-suggestions')
 setupPlaceSuggestions(dropInput, document.querySelector('#drop-suggestions'));
 
 const vehicleLabels = { bike: 'Bike / Moto', auto: 'Auto rickshaw', cab: 'Cab' };
+const serviceUrls = {
+  Ola: 'https://www.olacabs.com/',
+  Uber: 'https://www.uber.com/in/en/ride/',
+  Rapido: 'https://www.rapido.bike/'
+};
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -256,7 +261,13 @@ function renderModelEstimates(estimates) {
     name.textContent = estimate.provider;
     const status = document.createElement('small');
     status.textContent = estimate.status;
-    service.append(name, status);
+    const openService = document.createElement('a');
+    openService.className = 'app-link';
+    openService.href = serviceUrls[estimate.provider];
+    openService.target = '_blank';
+    openService.rel = 'noopener noreferrer';
+    openService.textContent = `Open ${estimate.provider} site ↗`;
+    service.append(name, status, openService);
     const estimateValue = document.createElement('div');
     estimateValue.className = 'model-value';
     estimateValue.textContent = estimate.fare === null ? 'No estimate' : formatRupees(estimate.fare);
