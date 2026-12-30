@@ -3,6 +3,8 @@ const results = document.querySelector('#results');
 const pickupInput = document.querySelector('#pickup');
 const dropInput = document.querySelector('#drop');
 const rideTypeInput = document.querySelector('#ride-type');
+const cabClassField = document.querySelector('#cab-class-field');
+const cabClassInput = document.querySelector('#cab-class');
 const quoteHistoryKey = 'farescout-observed-quotes-v1';
 const savedEstimateKey = 'farescout-saved-estimates-v1';
 const routeStatus = document.querySelector('#route-status');
@@ -187,6 +189,15 @@ function setupPlaceSuggestions(input, list) {
 setupPlaceSuggestions(pickupInput, document.querySelector('#pickup-suggestions'));
 setupPlaceSuggestions(dropInput, document.querySelector('#drop-suggestions'));
 
+function syncCabClassVisibility() {
+  const isCab = rideTypeInput.value === 'cab';
+  cabClassField.hidden = !isCab;
+  cabClassInput.disabled = !isCab;
+}
+
+rideTypeInput.addEventListener('change', syncCabClassVisibility);
+syncCabClassVisibility();
+
 const vehicleLabels = { bike: 'Bike / Moto', auto: 'Auto rickshaw', cab: 'Cab' };
 const serviceUrls = {
   Ola: 'https://www.olacabs.com/',
@@ -212,26 +223,50 @@ form.addEventListener('submit', async (event) => {
     const distanceKm = await getRoadDistance(pickupPlace, dropPlace);
     const city = pickupPlace.city || dropPlace.city || 'India';
     const category = vehicleLabels[rideType];
-    const modelEstimates = window.FareModel.estimate({ city, category, distanceKm, history: readQuoteHistory() });
+    const vehicleClass = rideType === 'cab' ? cabClassInput.value : 'standard';
+    const reference = window.FareModel.reference(city, category, distanceKm, vehicleClass);
+    const rawEstimates = window.FareModel.estimate({ city, category, vehicleClass, distanceKm, history: readQuoteHistory() });
+    const validFares = rawEstimates.map((estimate) => estimate.fare).filter(Number.isFinite);
+    const lowestFare = validFares.length ? Math.min(...validFares) : null;
+    const lowestCount = lowestFare === null ? 0 : validFares.filter((fare) => fare === lowestFare).length;
+    const hasPuneCabBand = window.FareModel.normalizeCity(city) === 'pune' && rideType === 'cab' && reference && !reference.proxy;
+    const modelEstimates = rawEstimates.map((estimate) => ({
+      ...estimate,
+      referenceFare: reference?.amount ?? null,
+      referenceSource: reference?.source ?? '',
+      referenceIsProxy: Boolean(reference?.proxy),
+      gapFromCheapest: Number.isFinite(estimate.fare) && lowestFare !== null ? estimate.fare - lowestFare : null,
+      gapFromCheapestPercent: Number.isFinite(estimate.fare) && lowestFare > 0 ? ((estimate.fare - lowestFare) / lowestFare) * 100 : null,
+      surgeBand: hasPuneCabBand ? { low: reference.amount * 0.75, high: reference.amount * 1.5 } : null,
+      lowestCount
+    }));
     currentEstimate = {
       pickup,
       drop,
       city,
       category,
+      vehicleClass,
       distanceKm,
       estimates: modelEstimates
     };
 
-    document.querySelector('#route-summary').textContent = `${pickup} → ${drop} · ${distanceKm.toFixed(1)} km road distance · ${city} · ${category}`;
+    const vehicleDescription = rideType === 'cab' ? `${category} · ${cabClassInput.selectedOptions[0].textContent}` : category;
+    document.querySelector('#route-summary').textContent = `${pickup} → ${drop} · ${distanceKm.toFixed(1)} km road distance · ${city} · ${vehicleDescription}`;
     renderModelEstimates(modelEstimates);
     const fares = modelEstimates.map((estimate) => estimate.fare).filter(Number.isFinite);
     const sameFare = fares.length > 1 && new Set(fares).size === 1;
-    const usesNationalProxy = modelEstimates.some((estimate) => estimate.status.startsWith('National proxy'));
+    const usesNationalProxy = modelEstimates.some((estimate) => estimate.referenceIsProxy);
     document.querySelector('#model-note').textContent = sameFare
       ? usesNationalProxy
-        ? `${city} has no configured ${category} tariff, so all three currently use the same low-confidence India-wide proxy. Distinct service estimates need imported app observations. Road distance uses a car route; actual bike and auto routes may differ.`
-        : `All three currently use the shared ${city} tariff baseline. Distinct service estimates need imported app observations. Road distance uses a car route; actual bike and auto routes may differ.`
-      : `Uses the ${city} baseline and any imported observations for this vehicle. Road distance uses a car route; actual bike and auto routes may differ. Live demand, traffic, tolls, fees, and offers are not included.`;
+        ? `${city} has no configured ${category} tariff, so all three currently use the same low-confidence India-wide proxy. Their matching imported observations have not produced different estimates yet. Road distance uses a car route; actual bike and auto routes may differ.`
+        : `All three currently resolve to the same ${city} reference tariff. That does not mean the apps charge the same: provider-specific pricing is private, and distinct estimates need enough matching imported observations. Road distance uses a car route; actual bike and auto routes may differ.`
+      : `Provider differences here come from matching imported observations. The reference is a published city baseline where available; demand, traffic, tolls, fees, and offers are not modelled as live data. Road distance uses a car route; actual bike and auto routes may differ.`;
+    if (rideType === 'cab' && window.FareModel.normalizeCity(city) !== 'pune') {
+      document.querySelector('#model-note').textContent += ` This city does not have a configured class-wise cab tariff; the selected class is recorded for matching observations, while the estimate uses the city's general cab benchmark.`;
+    }
+    if (hasPuneCabBand) {
+      document.querySelector('#model-note').textContent += ` The 0.75×–1.5× band refers to Maharashtra surge-model pricing; it compares the base fare only, does not determine legality, and convenience-fee pricing follows separate treatment.`;
+    }
     document.querySelector('#save-status').textContent = '';
     document.querySelector('#save-estimate').disabled = false;
     routeStatus.textContent = `Route found: ${distanceKm.toFixed(1)} km by road. Estimates are shown below.`;
@@ -246,7 +281,13 @@ form.addEventListener('submit', async (event) => {
 });
 
 function formatRupees(amount) {
-  return `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount)}`;
+  return `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(amount)}`;
+}
+
+function formatSignedRupees(amount) {
+  if (amount > 0) return `+${formatRupees(amount)}`;
+  if (amount < 0) return `−${formatRupees(Math.abs(amount))}`;
+  return formatRupees(0);
 }
 
 function renderModelEstimates(estimates) {
@@ -274,9 +315,36 @@ function renderModelEstimates(estimates) {
     const range = document.createElement('small');
     range.className = 'model-range';
     range.textContent = estimate.low === null ? estimate.source : `Typical fit band ₹${estimate.low}–₹${estimate.high}`;
+    const cheapest = document.createElement('small');
+    cheapest.className = 'model-comparison';
+    if (estimate.gapFromCheapest === null) {
+      cheapest.textContent = 'No comparable estimate';
+    } else if (estimate.gapFromCheapest === 0) {
+      cheapest.textContent = `${estimate.lowestCount > 1 ? 'Tied for lowest' : 'Lowest estimate'} · gap ₹0 (0%)`;
+    } else {
+      cheapest.textContent = `${formatSignedRupees(estimate.gapFromCheapest)} (${estimate.gapFromCheapestPercent.toFixed(1)}%) vs lowest`;
+    }
+    const reference = document.createElement('small');
+    reference.className = 'model-comparison';
+    if (estimate.referenceFare > 0 && Number.isFinite(estimate.fare)) {
+      const delta = estimate.fare - estimate.referenceFare;
+      reference.textContent = `vs ${estimate.referenceIsProxy ? 'India-wide proxy' : 'city reference'} ${formatRupees(estimate.referenceFare)} · ${formatSignedRupees(delta)} · ${(estimate.fare / estimate.referenceFare).toFixed(2)}×`;
+    } else {
+      reference.textContent = 'No reference fare available';
+    }
+    const band = document.createElement('small');
+    band.className = 'model-comparison';
+    if (estimate.surgeBand) {
+      const inBand = estimate.fare >= estimate.surgeBand.low && estimate.fare <= estimate.surgeBand.high;
+      band.textContent = estimate.calibrated
+        ? `Pune surge-model band ${formatRupees(estimate.surgeBand.low)}–${formatRupees(estimate.surgeBand.high)} · ${inBand ? 'estimate inside band' : 'estimate outside band; verify app quote'}`
+        : `Pune surge-model band ${formatRupees(estimate.surgeBand.low)}–${formatRupees(estimate.surgeBand.high)} · baseline only, app quote not checked`;
+    }
     const details = document.createElement('div');
     details.className = 'model-detail';
-    details.append(estimateValue, range);
+    details.append(estimateValue, cheapest, reference);
+    if (estimate.surgeBand) details.append(band);
+    details.append(range);
     row.append(service, details);
     container.append(row);
   });

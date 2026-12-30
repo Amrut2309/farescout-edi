@@ -46,7 +46,8 @@ function renderHistory() {
     const meta = document.createElement('span');
     const date = item.savedAt ? new Date(item.savedAt).toLocaleString() : 'Date unavailable';
     const kind = item.recordType === 'estimate' ? 'FareScout estimate' : 'Imported app observation';
-    meta.textContent = `${kind} · ${item.category || 'Vehicle not recorded'} · ${Number(item.distanceKm || 0).toFixed(1)} km · ${date}`;
+    const vehicleLabel = item.category === 'Cab' && item.vehicleClass ? `${item.category} · ${item.vehicleClass}` : item.category || 'Vehicle not recorded';
+    meta.textContent = `${kind} · ${vehicleLabel} · ${Number(item.distanceKm || 0).toFixed(1)} km · ${date}`;
     routeBlock.append(route, meta);
     const index = document.createElement('span');
     index.className = 'history-card-index';
@@ -74,10 +75,10 @@ document.querySelector('#export-quotes').addEventListener('click', () => {
   const observations = readHistory();
   const estimates = readEstimates();
   if (!observations.length && !estimates.length) return;
-  const columns = ['record_type', 'saved_at', 'pickup', 'drop', 'city', 'vehicle_type', 'distance_km', 'provider', 'fare_inr', 'estimate_low_inr', 'estimate_high_inr', 'status', 'reference_fare_inr'];
+  const columns = ['record_type', 'saved_at', 'pickup', 'drop', 'city', 'vehicle_type', 'vehicle_class', 'distance_km', 'provider', 'fare_inr', 'estimate_low_inr', 'estimate_high_inr', 'status', 'reference_fare_inr', 'gap_from_cheapest_inr', 'gap_from_cheapest_percent', 'reference_ratio'];
   const escapeCell = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-  const estimateRows = estimates.flatMap((item) => (item.estimates || []).map((estimate) => ['farescout estimate', item.savedAt, item.pickup, item.drop, item.city, item.category, item.distanceKm, estimate.provider, estimate.fare, estimate.low, estimate.high, estimate.status, '']));
-  const observationRows = observations.flatMap((item) => (item.quotes || []).map((quote) => ['app observation', item.savedAt, item.pickup, item.drop, item.city, item.category, item.distanceKm, quote.provider, quote.fare, '', '', '', quote.referenceFare]));
+  const estimateRows = estimates.flatMap((item) => (item.estimates || []).map((estimate) => ['farescout estimate', item.savedAt, item.pickup, item.drop, item.city, item.category, item.vehicleClass, item.distanceKm, estimate.provider, estimate.fare, estimate.low, estimate.high, estimate.status, estimate.referenceFare, estimate.gapFromCheapest, estimate.gapFromCheapestPercent, estimate.referenceFare > 0 ? Number(estimate.fare) / Number(estimate.referenceFare) : '']));
+  const observationRows = observations.flatMap((item) => (item.quotes || []).map((quote) => ['app observation', item.savedAt, item.pickup, item.drop, item.city, item.category, item.vehicleClass, item.distanceKm, quote.provider, quote.fare, '', '', '', quote.referenceFare, '', '', quote.referenceFare > 0 ? Number(quote.fare) / Number(quote.referenceFare) : '']));
   const rows = [...estimateRows, ...observationRows];
   const csv = [columns, ...rows].map((row) => row.map(escapeCell).join(',')).join('\r\n');
   const blobUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -115,11 +116,19 @@ function firstValue(row, names) {
 }
 
 function normalizeCategory(value) {
-  const category = value.toLowerCase();
+  const category = String(value || '').toLowerCase();
   if (category.includes('bike') || category.includes('moto')) return 'Bike / Moto';
   if (category.includes('auto') || category.includes('rickshaw')) return 'Auto rickshaw';
   if (category.includes('cab') || category.includes('taxi') || category.includes('sedan') || category.includes('suv') || category.includes('hatch')) return 'Cab';
   return value || 'Vehicle not recorded';
+}
+
+function normalizeVehicleClass(value, category) {
+  if (category !== 'Cab') return 'standard';
+  const vehicleClass = String(value || '').toLowerCase();
+  if (vehicleClass.includes('suv') || vehicleClass.includes('seven') || vehicleClass.includes('7 seat')) return 'suv';
+  if (vehicleClass.includes('sedan')) return 'sedan';
+  return 'hatchback';
 }
 
 function normalizeProvider(value) {
@@ -163,13 +172,15 @@ document.querySelector('#import-quotes').addEventListener('change', async (event
       const distanceKm = Number(firstValue(row, ['distance_km', 'shown_distance_km', 'distance']));
       const city = firstValue(row, ['city', 'pricing_city', 'region']);
       if (!['Ola', 'Uber', 'Rapido'].includes(provider) || !city || !Number.isFinite(fare) || fare <= 0 || !Number.isFinite(distanceKm) || distanceKm <= 0) return;
-      const category = normalizeCategory(firstValue(row, ['vehicle_type', 'ride_category', 'category', 'vehicle']));
+      const rawVehicleType = firstValue(row, ['vehicle_type', 'ride_category', 'category', 'vehicle']);
+      const category = normalizeCategory(rawVehicleType);
+      const vehicleClass = normalizeVehicleClass(firstValue(row, ['vehicle_class', 'cab_class']) || rawVehicleType, category);
       const pickup = firstValue(row, ['pickup', 'pickup_label', 'origin']);
       const drop = firstValue(row, ['drop', 'drop_label', 'destination']);
       const savedAt = importedTimestamp(row) || new Date().toISOString();
       const observation = firstValue(row, ['observation_id', 'route_id']);
-      const key = [observation, savedAt, city.toLowerCase(), category, pickup, drop, distanceKm].join('|');
-      if (!incoming.has(key)) incoming.set(key, { pickup, drop, city, category, distanceKm, savedAt, quotes: [] });
+      const key = [observation, savedAt, city.toLowerCase(), category, vehicleClass, pickup, drop, distanceKm].join('|');
+      if (!incoming.has(key)) incoming.set(key, { pickup, drop, city, category, vehicleClass, distanceKm, savedAt, quotes: [] });
       incoming.get(key).quotes.push({ provider, fare, referenceFare: Number(firstValue(row, ['reference_fare_inr', 'baseline_fare_inr'])) || null });
     });
     if (!incoming.size) {
@@ -177,10 +188,10 @@ document.querySelector('#import-quotes').addEventListener('change', async (event
       return;
     }
     const existing = readHistory();
-    const signatures = new Set(existing.flatMap((trip) => (trip.quotes || []).map((quote) => [trip.savedAt, trip.city, trip.category, trip.distanceKm, quote.provider, quote.fare].join('|'))));
+    const signatures = new Set(existing.flatMap((trip) => (trip.quotes || []).map((quote) => [trip.savedAt, trip.city, trip.category, trip.vehicleClass, trip.distanceKm, quote.provider, quote.fare].join('|'))));
     let added = 0;
     incoming.forEach((trip) => {
-      const newQuotes = trip.quotes.filter((quote) => !signatures.has([trip.savedAt, trip.city, trip.category, trip.distanceKm, quote.provider, quote.fare].join('|')));
+      const newQuotes = trip.quotes.filter((quote) => !signatures.has([trip.savedAt, trip.city, trip.category, trip.vehicleClass, trip.distanceKm, quote.provider, quote.fare].join('|')));
       if (newQuotes.length) { existing.push({ ...trip, quotes: newQuotes }); added += newQuotes.length; }
     });
     localStorage.setItem(storageKey, JSON.stringify(existing));

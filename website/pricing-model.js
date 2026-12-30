@@ -26,7 +26,16 @@
     return clean.trim();
   };
 
-  function tariff(cityValue, category, distanceKm, at = new Date()) {
+  const normalizeVehicleClass = (value, category) => {
+    if (normalizeCategory(category) !== 'cab') return 'standard';
+    const clean = String(value || category || '').toLowerCase();
+    if (clean.includes('suv') || clean.includes('7 seater') || clean.includes('seven seater')) return 'suv';
+    if (clean.includes('sedan')) return 'sedan';
+    if (clean.includes('hatch')) return 'hatchback';
+    return 'hatchback';
+  };
+
+  function tariff(cityValue, category, distanceKm, at = new Date(), vehicleClass = 'hatchback') {
     const city = normalizeCity(cityValue);
     const distance = Number(distanceKm);
     if (!Number.isFinite(distance) || distance <= 0) return null;
@@ -44,13 +53,21 @@
     } else if (city === 'pune' && category === 'cab') {
       const newCabTariff = at >= new Date('2027-01-01T00:00:00+05:30');
       if (newCabTariff) {
-        firstDistance = 3; firstFare = 78; perKm = 26;
-        source = 'Pune app-cab hatchback tariff effective Jan 2027';
+        const classTariffs = {
+          hatchback: { firstFare: 78, perKm: 26, label: 'hatchback' },
+          sedan: { firstFare: 87, perKm: 29, label: 'sedan' },
+          suv: { firstFare: 96, perKm: 32, label: 'seven-seat SUV' }
+        };
+        const selectedClass = classTariffs[vehicleClass] || classTariffs.hatchback;
+        firstDistance = 3; firstFare = selectedClass.firstFare; perKm = selectedClass.perKm;
+        source = `Pune RTA app-cab ${selectedClass.label} base tariff effective Jan 1, 2027`;
       } else {
         firstDistance = 1.5; firstFare = 37; perKm = 25;
-        source = 'Pune app-cab tariff before Jan 2027 revision';
+        source = 'Pune app-cab tariff through Dec 31, 2026';
       }
-      vehicleNote = 'Cab baseline uses the hatchback class.';
+      vehicleNote = newCabTariff
+        ? `Reference rate for the selected ${vehicleClass} class; app fare can vary with the service and trip.`
+        : 'The class-wise Pune app-cab schedule starts Jan 1, 2027; all classes use the current tariff before then.';
     } else if (city === 'bengaluru' && category === 'auto') {
       firstDistance = 2; firstFare = 36; perKm = 18; multiplier = 1.10 * 1.05;
       source = 'Bengaluru auto meter tariff plus reported app uplift and GST';
@@ -99,10 +116,16 @@
     return { amount, source, vehicleNote, firstDistance, firstFare, perKm, multiplier };
   }
 
-  const finiteQuotes = (history, provider, cityKey, category) => history.flatMap((trip) => {
-    if (normalizeCity(trip.city) !== cityKey || normalizeCategory(trip.category) !== category || !Array.isArray(trip.quotes)) return [];
+  const finiteQuotes = (history, provider, cityKey, category, vehicleClass) => history.flatMap((trip) => {
+    if (normalizeCity(trip.city) !== cityKey || normalizeCategory(trip.category) !== category || normalizeVehicleClass(trip.vehicleClass, trip.category) !== vehicleClass || !Array.isArray(trip.quotes)) return [];
+    const distance = Number(trip.distanceKm);
+    const parsedDate = trip.savedAt ? new Date(trip.savedAt) : new Date();
+    const at = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+    const referenceFare = Number(trip.referenceFare) > 0
+      ? Number(trip.referenceFare)
+      : tariff(trip.city, category, distance, at, vehicleClass)?.amount ?? null;
     return trip.quotes.filter((quote) => quote.provider === provider && Number(quote.fare) > 0)
-      .map((quote) => ({ fare: Number(quote.fare), distance: Number(trip.distanceKm), referenceFare: Number(quote.referenceFare) }));
+      .map((quote) => ({ fare: Number(quote.fare), distance, referenceFare: Number(quote.referenceFare) > 0 ? Number(quote.referenceFare) : referenceFare }));
   });
 
   function median(values) {
@@ -124,12 +147,13 @@
     return { estimate: Math.max(0, intercept + slope * (usable.at(-1)?.distance || meanX)), intercept, slope, rmse, count: usable.length };
   }
 
-  function estimate({ city, category, distanceKm, history = [] }) {
+  function estimate({ city, category, vehicleClass, distanceKm, history = [] }) {
     const cityKey = normalizeCity(city);
     const categoryKey = normalizeCategory(category);
-    const base = tariff(city, categoryKey, distanceKm);
+    const vehicleClassKey = normalizeVehicleClass(vehicleClass, categoryKey);
+    const base = tariff(city, categoryKey, distanceKm, new Date(), vehicleClassKey);
     return providers.map((provider) => {
-      const samples = finiteQuotes(history, provider, cityKey, categoryKey);
+      const samples = finiteQuotes(history, provider, cityKey, categoryKey, vehicleClassKey);
       if (base) {
         const ratios = samples.filter((sample) => sample.referenceFare > 0).map((sample) => sample.fare / sample.referenceFare);
         if (ratios.length >= 3) {
@@ -161,8 +185,13 @@
 
   window.FareModel = {
     estimate,
-    baselineFare: (city, category, distanceKm) => tariff(city, normalizeCategory(category), distanceKm)?.amount ?? null,
+    baselineFare: (city, category, distanceKm, vehicleClass) => tariff(city, normalizeCategory(category), distanceKm, new Date(), normalizeVehicleClass(vehicleClass, category))?.amount ?? null,
+    reference: (city, category, distanceKm, vehicleClass) => {
+      const row = tariff(city, normalizeCategory(category), distanceKm, new Date(), normalizeVehicleClass(vehicleClass, category));
+      return row ? { amount: row.amount, source: row.source, proxy: row.source.startsWith('National proxy') } : null;
+    },
     normalizeCity,
-    normalizeCategory
+    normalizeCategory,
+    normalizeVehicleClass
   };
 })();
