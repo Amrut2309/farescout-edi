@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Compare fares — FareScout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="FareScout home"><span class="brand-mark">↗</span> fare<span>scout</span></a>
+    <nav class="main-nav"><a href="index.html">Home</a><a class="active" href="compare.html">Compare fares</a><a href="history.html">Saved quotes</a><a href="how-it-works.html">How it works</a></nav>
+  </header>
+  <main class="tool-page">
+    <div class="page-heading"><div><span class="section-kicker">FARESCOUT / COMPARISON TOOL</span><h1>Compare a ride.</h1><p>Enter your route and vehicle first. Then check the matching fare in each service.</p></div><div class="page-status"><span class="status-dot"></span> USER-ENTERED QUOTES</div></div>
+    <section class="tool-panel" id="compare">
+      <div class="panel-heading"><div class="panel-step">01</div><div><span class="section-kicker">TRIP DETAILS</span><h2>Where are you going?</h2></div></div>
+      <form id="ride-form">
+        <div class="route-fields">
+          <div class="location-field"><span class="field-icon pickup">●</span><span class="field-copy"><small>PICKUP LOCATION</small><input id="pickup" aria-label="Pickup location" required placeholder="Search a place or address" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pickup-suggestions"></span><button type="button" class="locate" id="use-location" title="Use my current location" aria-label="Use my current location">◎</button><div class="suggestions" id="pickup-suggestions" role="listbox" hidden></div></div>
+          <div class="route-connector"><span></span><span></span><span></span></div>
+          <div class="location-field"><span class="field-icon drop">⌖</span><span class="field-copy"><small>DROP LOCATION</small><input id="drop" aria-label="Drop location" required placeholder="Search a place or address" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="drop-suggestions"></span><div class="suggestions" id="drop-suggestions" role="listbox" hidden></div></div>
+        </div>
+        <div class="ride-options">
+          <label class="ride-type-field city-field" for="pricing-city"><small>PRICING CITY</small><input id="pricing-city" list="india-cities" value="Pune" placeholder="Type any Indian city" required>
+            <datalist id="india-cities">
+              <option value="Agartala"><option value="Agra"><option value="Ahmedabad"><option value="Aizawl"><option value="Amaravati"><option value="Amritsar"><option value="Bengaluru"><option value="Bhopal"><option value="Bhubaneswar"><option value="Chandigarh"><option value="Chennai"><option value="Coimbatore"><option value="Dehradun"><option value="Delhi"><option value="Faridabad"><option value="Gandhinagar"><option value="Ghaziabad"><option value="Gurugram"><option value="Guwahati"><option value="Hyderabad"><option value="Imphal"><option value="Indore"><option value="Itanagar"><option value="Jaipur"><option value="Jammu"><option value="Jodhpur"><option value="Kanpur"><option value="Kochi"><option value="Kolkata"><option value="Kota"><option value="Kozhikode"><option value="Leh"><option value="Lucknow"><option value="Ludhiana"><option value="Madurai"><option value="Mangaluru"><option value="Mumbai"><option value="Mysuru"><option value="Nagpur"><option value="Nashik"><option value="Navi Mumbai"><option value="Noida"><option value="Panaji"><option value="Patna"><option value="Pimpri-Chinchwad"><option value="Pune"><option value="Raipur"><option value="Rajkot"><option value="Ranchi"><option value="Shillong"><option value="Shimla"><option value="Srinagar"><option value="Surat"><option value="Thane"><option value="Thiruvananthapuram"><option value="Udaipur"><option value="Vadodara"><option value="Varanasi"><option value="Vijayawada"><option value="Visakhapatnam">
+            </datalist>
+          </label>
+          <label class="ride-type-field" for="ride-type"><small>VEHICLE TYPE</small><select id="ride-type"><option value="bike">Bike / Moto</option><option value="auto">Auto rickshaw</option><option value="cab">Cab</option></select></label>
+          <div class="distance-control"><span class="distance-icon">↔</span><label for="distance"><small>TRIP DISTANCE</small><span><input id="distance" type="number" min="1" max="200" value="8" step="0.5" required> <b>km</b></span></label></div>
+          <button class="compare-btn" type="submit">Continue to services <span>↗</span></button>
+        </div>
+      </form>
+      <p class="distance-help">Use the same route and vehicle type in all three services.</p>
+    </section>
+    <section class="results" id="results" hidden aria-live="polite">
+      <div class="results-heading"><div><span class="section-kicker">02 / MODELLED ESTIMATES</span><h2>Compare predicted fares.</h2></div><span class="route-summary" id="route-summary"></span></div>
+      <section class="model-panel"><div class="model-panel-head"><div><span class="section-kicker">CITY TARIFF + INDIA-WIDE ESTIMATE + LOCAL QUOTES</span><p>Verified city rates are used where configured. Elsewhere, a broad India benchmark gives a starting estimate until your group saves local fares.</p></div><span class="model-version">MODEL / 1.1</span></div><div class="model-estimates" id="model-estimates"></div><p class="model-note" id="model-note"></p></section>
+      <section class="quote-entry" id="quote-entry">
+        <div class="quote-entry-head"><div><span class="section-kicker">ENTER CURRENT FARES</span><h3>Quotes for <span id="quote-category">your selected vehicle</span></h3></div><span class="quote-note">Open each app, enter the same route and vehicle, then type the fare shown.</span></div>
+        <div class="quote-inputs">
+          <label><span class="quote-provider"><i class="provider-logo logo-ola">O</i> Ola</span><input id="quote-ola" type="number" min="0" step="1" placeholder="₹ fare" aria-label="Ola fare in rupees"><a href="https://www.olacabs.com/" target="_blank" rel="noopener noreferrer">Open Ola ↗</a></label>
+          <label><span class="quote-provider"><i class="provider-logo logo-uber">U</i> Uber</span><input id="quote-uber" type="number" min="0" step="1" placeholder="₹ fare" aria-label="Uber fare in rupees"><a href="https://www.uber.com/in/en/ride/" target="_blank" rel="noopener noreferrer">Open Uber ↗</a></label>
+          <label><span class="quote-provider"><i class="provider-logo logo-rapido">R</i> Rapido</span><input id="quote-rapido" type="number" min="0" step="1" placeholder="₹ fare" aria-label="Rapido fare in rupees"><a href="https://www.rapido.bike/" target="_blank" rel="noopener noreferrer">Open Rapido ↗</a></label>
+        </div>
+        <div class="quote-actions"><button class="quote-compare" id="quote-compare" type="button">Compare entered fares <span>↗</span></button><button class="export-quotes" id="save-comparison" type="button">Save this comparison ↓</button></div>
+        <p class="quote-result" id="quote-result" aria-live="polite"></p>
+      </section>
+      <div class="results-foot"><span>Quotes may change with time, demand, ride category, or offers.</span><button id="edit-route" type="button">Edit route ↑</button></div>
+    </section>
+  </main>
+  <footer><a class="brand" href="index.html"><span class="brand-mark">↗</span> fare<span>scout</span></a><span>Prices are entered from the apps.</span><span class="footer-note">EDI PROJECT</span></footer>
+  <script src="pricing-model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
