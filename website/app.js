@@ -61,7 +61,12 @@ function labelForFeature(feature, fallback) {
 
 function cityForFeature(feature, fallback) {
   const properties = feature.properties || {};
-  return properties.city || properties.town || properties.municipality || properties.village || properties.county || properties.state_district || properties.name || fallback;
+  const candidates = [properties.city, properties.city_district, properties.town, properties.municipality, properties.village, properties.county, properties.state_district].filter(Boolean);
+  const configuredLabels = { pune: 'Pune', mumbai: 'Mumbai', bengaluru: 'Bengaluru', chandigarh: 'Chandigarh' };
+  const configuredCity = candidates
+    .map((candidate) => window.FareModel.normalizeCity(candidate))
+    .find((candidate) => Object.hasOwn(configuredLabels, candidate));
+  return configuredLabels[configuredCity] || candidates[0] || properties.name || fallback;
 }
 
 async function geocodeLocation(value) {
@@ -216,8 +221,11 @@ form.addEventListener('submit', async (event) => {
     renderModelEstimates(modelEstimates);
     const fares = modelEstimates.map((estimate) => estimate.fare).filter(Number.isFinite);
     const sameFare = fares.length > 1 && new Set(fares).size === 1;
+    const usesNationalProxy = modelEstimates.some((estimate) => estimate.status.startsWith('National proxy'));
     document.querySelector('#model-note').textContent = sameFare
-      ? `Uses the ${city} baseline for this vehicle. Service prices can match until FareScout has imported observations for each app in this city and vehicle category. Road distance uses a car route; actual bike and auto routes may differ.`
+      ? usesNationalProxy
+        ? `${city} has no configured ${category} tariff, so all three currently use the same low-confidence India-wide proxy. Distinct service estimates need imported app observations. Road distance uses a car route; actual bike and auto routes may differ.`
+        : `All three currently use the shared ${city} tariff baseline. Distinct service estimates need imported app observations. Road distance uses a car route; actual bike and auto routes may differ.`
       : `Uses the ${city} baseline and any imported observations for this vehicle. Road distance uses a car route; actual bike and auto routes may differ. Live demand, traffic, tolls, fees, and offers are not included.`;
     document.querySelector('#save-status').textContent = '';
     document.querySelector('#save-estimate').disabled = false;
