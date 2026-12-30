@@ -1,6 +1,6 @@
 # FareScout EDI Project
 
-FareScout compares ride estimates for Bike, Auto, and Cab. Estimates use selected city tariff benchmarks and a low-confidence India-wide fallback; app quotes entered by the team can calibrate the model for a city, vehicle, and service.
+FareScout is a ride price comparison website for Ola, Uber, and Rapido across Bike, Auto, and Cab rides. Estimates use selected city tariff benchmarks and a low-confidence India-wide fallback; app quotes entered by the team can calibrate the model for a city, vehicle, and service.
 
 ## Open the website
 
